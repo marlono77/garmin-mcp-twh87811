@@ -3,7 +3,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import type { Env, Props } from "./env";
 import { allowedLogin } from "./env";
-import { garminGet, GarminError, type Query } from "./garmin";
+import { garminActivityZip, garminGet, GarminError, type Query } from "./garmin";
+import { splitsFromZip } from "./splits";
 import { chunkRange, daySpan, MAX_CHUNK_DAYS, MAX_RANGE_DAYS, mergeChunks } from "./ranges";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
@@ -132,6 +133,22 @@ function buildServer(env: Env): McpServer {
 
   tool("get_activity", "Full details for one activity by ID (from search_activities).", { activityId: z.union([z.number().int(), z.string().regex(/^\d+$/)]) },
     (a) => [`/activity-service/activity/${a.activityId}`]);
+
+  server.registerTool(
+    "get_activity_km_splits",
+    {
+      description: "Per-kilometer splits of one activity, computed from its original FIT file: pace, average heart rate, elevation gain and loss.",
+      inputSchema: { activityId: z.union([z.number().int().positive(), z.string().regex(/^\d+$/)]) },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ activityId }) => {
+      try {
+        return result(splitsFromZip(await garminActivityZip(env, String(activityId))));
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
 
   tool("get_activity_workouts", "Sets and reps logged for a strength workout activity.", { activityId: z.union([z.number().int(), z.string().regex(/^\d+$/)]) },
     (a) => [`/activity-service/activity/${a.activityId}/workouts`]);

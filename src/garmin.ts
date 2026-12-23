@@ -54,22 +54,33 @@ async function bearerToken(env: Env, forceRefresh = false): Promise<string> {
 
 export type Query = Record<string, string | number | undefined>;
 
-/** GET a Personal API path and return parsed JSON (null for an empty body). */
-export async function garminGet(env: Env, path: string, query: Query = {}): Promise<unknown> {
-  const url = new URL(BASE_URL + path);
-  for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
-
+/** Authenticated GET; fetches a fresh token and retries once on 401. */
+async function garminFetch(env: Env, url: URL, accept: string): Promise<Response> {
   let token = await bearerToken(env);
-  let res = await fetch(url, { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+  let res = await fetch(url, { headers: { Accept: accept, Authorization: `Bearer ${token}` } });
   if (res.status === 401) {
     // Token revoked or expired early: get a fresh one and retry once.
     token = await bearerToken(env, true);
-    res = await fetch(url, { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+    res = await fetch(url, { headers: { Accept: accept, Authorization: `Bearer ${token}` } });
   }
   if (!res.ok) {
     const body = (await res.text()).slice(0, 300);
     throw new GarminError(res.status, `Garmin API ${res.status} for ${url.pathname}: ${body}`);
   }
-  const text = await res.text();
+  return res;
+}
+
+/** GET a Personal API path and return parsed JSON (null for an empty body). */
+export async function garminGet(env: Env, path: string, query: Query = {}): Promise<unknown> {
+  const url = new URL(BASE_URL + path);
+  for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
+  const text = await (await garminFetch(env, url, "application/json")).text();
   return text ? JSON.parse(text) : null;
+}
+
+/** The original activity file of one activity, as the ZIP bytes Garmin sends. */
+export async function garminActivityZip(env: Env, activityId: string): Promise<Uint8Array> {
+  const url = new URL(`${BASE_URL}/download-service/files/activity/${activityId}`);
+  const res = await garminFetch(env, url, "application/zip, application/x-zip-compressed, application/octet-stream");
+  return new Uint8Array(await res.arrayBuffer());
 }

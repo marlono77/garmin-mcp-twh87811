@@ -11,7 +11,7 @@
   // GitHub username is a secret (below), so it survives every redeploy.
   "kv_namespaces": [
     // No id needed: Wrangler and the Deploy button create the namespace on first deploy.
-    { "binding": "OAUTH_KV","id": "3ebb92bd7ece4cfeadf6b90025231610" }
+    { "binding": "OAUTH_KV" }
   ]
   // Secrets (set in the dashboard or with `npx wrangler secret put NAME`; never commit them):
   //   ALLOWED_GITHUB_LOGIN  – your GitHub username, the only account allowed to sign in
